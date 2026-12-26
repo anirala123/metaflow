@@ -94,8 +94,9 @@ class StepFunctions(object):
     def _distributed_map_result_writer(output_path):
         if not output_path:
             raise StepFunctionsException(
-                "SFN_S3_DISTRIBUTED_MAP_OUTPUT_PATH (or METAFLOW_DATASTORE_SYSROOT_S3) "
-                "must be set when using --use-distributed-map."
+                "METAFLOW_SFN_S3_DISTRIBUTED_MAP_OUTPUT_PATH (or "
+                "METAFLOW_DATASTORE_SYSROOT_S3) must be set when using "
+                "--use-distributed-map."
             )
         if output_path.startswith("s3://"):
             output_path = output_path[len("s3://") :]

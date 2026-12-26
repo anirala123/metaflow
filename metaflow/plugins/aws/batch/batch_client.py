@@ -298,19 +298,27 @@ class BatchJob(object):
                     )
                 )
             else:
-                devices = (
-                    job_definition["containerProperties"]
-                    .setdefault("linuxParameters", {})
-                    .setdefault("devices", [])
-                )
-                for i in range(int(inferentia)):
-                    devices.append(
-                        {
-                            "containerPath": "/dev/neuron{}".format(i),
-                            "hostPath": "/dev/neuron{}".format(i),
-                            "permissions": ["READ", "WRITE"],
-                        }
+                inferentia_count = int(inferentia)
+                if inferentia_count > 0 and (
+                    platform == "FARGATE" or platform == "FARGATE_SPOT"
+                ):
+                    raise BatchJobException(
+                        "Inferentia is not available for Fargate compute resources"
                     )
+                if inferentia_count > 0:
+                    devices = (
+                        job_definition["containerProperties"]
+                        .setdefault("linuxParameters", {})
+                        .setdefault("devices", [])
+                    )
+                    for i in range(inferentia_count):
+                        devices.append(
+                            {
+                                "containerPath": "/dev/neuron{}".format(i),
+                                "hostPath": "/dev/neuron{}".format(i),
+                                "permissions": ["READ", "WRITE"],
+                            }
+                        )
 
         if host_volumes or efs_volumes:
             job_definition["containerProperties"]["volumes"] = []

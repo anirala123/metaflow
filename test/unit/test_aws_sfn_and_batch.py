@@ -12,10 +12,14 @@ from metaflow.plugins.aws.step_functions.step_functions import (
 
 
 def test_distributed_map_result_writer_validates_and_splits():
-    with pytest.raises(StepFunctionsException):
+    with pytest.raises(
+        StepFunctionsException, match="METAFLOW_SFN_S3_DISTRIBUTED_MAP_OUTPUT_PATH"
+    ):
         StepFunctions._distributed_map_result_writer(None)
 
-    with pytest.raises(StepFunctionsException):
+    with pytest.raises(
+        StepFunctionsException, match="METAFLOW_SFN_S3_DISTRIBUTED_MAP_OUTPUT_PATH"
+    ):
         StepFunctions._distributed_map_result_writer("")
 
     assert StepFunctions._distributed_map_result_writer(
@@ -27,7 +31,7 @@ def test_distributed_map_result_writer_validates_and_splits():
     )
 
 
-def _make_fargate_batch_job(mocker):
+def _make_batch_job(mocker, platform="FARGATE"):
     client = mocker.Mock()
     client.describe_job_queues.return_value = {
         "jobQueues": [
@@ -35,7 +39,7 @@ def _make_fargate_batch_job(mocker):
         ]
     }
     client.describe_compute_environments.return_value = {
-        "computeEnvironments": [{"computeResources": {"type": "FARGATE"}}]
+        "computeEnvironments": [{"computeResources": {"type": platform}}]
     }
     client.describe_job_definitions.return_value = {"jobDefinitions": []}
     client.register_job_definition.return_value = {"jobDefinitionArn": "jd-arn"}
@@ -72,8 +76,25 @@ def _register_kwargs(**overrides):
     return defaults
 
 
-def test_fargate_inferentia_initializes_linux_parameters(mocker):
-    job, client = _make_fargate_batch_job(mocker)
+@pytest.mark.parametrize("platform", ["FARGATE", "FARGATE_SPOT"])
+def test_fargate_inferentia_raises_batch_job_exception(mocker, platform):
+    job, client = _make_batch_job(mocker, platform=platform)
+
+    with pytest.raises(BatchJobException):
+        job._register_job_definition(**_register_kwargs(inferentia=1))
+    client.register_job_definition.assert_not_called()
+
+
+def test_fargate_inferentia_zero_is_allowed(mocker):
+    job, client = _make_batch_job(mocker, platform="FARGATE")
+
+    assert job._register_job_definition(**_register_kwargs(inferentia="0")) == "jd-arn"
+    jd = client.register_job_definition.call_args[1]
+    assert "linuxParameters" not in jd["containerProperties"]
+
+
+def test_ec2_inferentia_initializes_devices(mocker):
+    job, client = _make_batch_job(mocker, platform="EC2")
 
     arn = job._register_job_definition(**_register_kwargs(inferentia=1))
 
@@ -89,7 +110,7 @@ def test_fargate_inferentia_initializes_linux_parameters(mocker):
 
 
 def test_fargate_tmpfs_size_without_use_tmpfs_raises_batch_job_exception(mocker):
-    job, client = _make_fargate_batch_job(mocker)
+    job, client = _make_batch_job(mocker, platform="FARGATE")
 
     with pytest.raises(BatchJobException):
         job._register_job_definition(
