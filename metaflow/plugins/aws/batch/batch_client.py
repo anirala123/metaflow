@@ -298,11 +298,13 @@ class BatchJob(object):
                     )
                 )
             else:
-                job_definition["containerProperties"]["linuxParameters"]["devices"] = []
+                devices = (
+                    job_definition["containerProperties"]
+                    .setdefault("linuxParameters", {})
+                    .setdefault("devices", [])
+                )
                 for i in range(int(inferentia)):
-                    job_definition["containerProperties"]["linuxParameters"][
-                        "devices"
-                    ].append(
+                    devices.append(
                         {
                             "containerPath": "/dev/neuron{}".format(i),
                             "hostPath": "/dev/neuron{}".format(i),
@@ -350,7 +352,9 @@ class BatchJob(object):
                         {"sourceVolume": name, "containerPath": container_path}
                     )
 
-        if use_tmpfs and (platform == "FARGATE" or platform == "FARGATE_SPOT"):
+        if (use_tmpfs or tmpfs_size) and (
+            platform == "FARGATE" or platform == "FARGATE_SPOT"
+        ):
             raise BatchJobException(
                 "tmpfs is not available for Fargate compute resources"
             )
@@ -366,7 +370,9 @@ class BatchJob(object):
                 # default tmpfs behavior - https://man7.org/linux/man-pages/man5/tmpfs.5.html
                 tmpfs_size = int(float(memory)) / 2
 
-            job_definition["containerProperties"]["linuxParameters"]["tmpfs"] = [
+            job_definition["containerProperties"].setdefault("linuxParameters", {})[
+                "tmpfs"
+            ] = [
                 {
                     "containerPath": tmpfs_path,
                     "size": int(tmpfs_size),
@@ -712,6 +718,7 @@ class RunningJob(object):
     def update(self):
         self._update()
         while not self._data:
+            time.sleep(0.1)
             self._update()
         return self
 
